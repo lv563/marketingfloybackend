@@ -1,0 +1,202 @@
+@page "/admin/gallery"
+@rendermode InteractiveServer
+@layout MarketingFloy.Web.Components.Layout.AdminLayout
+@inject MarketingFloy.Web.Services.AdminApiClient AdminApi
+@inject MarketingFloy.Web.Services.TokenService TokenService
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<PageTitle>Galería – Admin</PageTitle>
+
+@if (!_ready)
+{
+    <div class="d-flex justify-content-center align-items-center" style="height:60vh;">
+        <div class="spinner-border text-primary" role="status"></div>
+    </div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h4 class="fw-bold mb-0">🖼️ Galería de Imágenes</h4>
+        <button class="btn btn-sm btn-outline-secondary" @onclick="LoadGalleryAsync">↻ Actualizar</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_statusMsg))
+    {
+        <div class="alert @(_isError ? "alert-danger" : "alert-success") py-2 small">@_statusMsg</div>
+    }
+
+    <!-- Upload form -->
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-primary text-white fw-semibold">
+            ⬆️ Subir nueva imagen
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Título *</label>
+                    <input class="form-control" @bind="_titulo" placeholder="Ej: Campaña El Patio" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Descripción</label>
+                    <input class="form-control" @bind="_descripcion" placeholder="Opcional" />
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small fw-semibold">Orden</label>
+                    <input type="number" class="form-control" @bind="_orden" min="0" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Imagen (JPG/PNG/WebP)</label>
+                    <InputFile OnChange="HandleFileAsync" accept="image/*" class="form-control" />
+                </div>
+            </div>
+            @if (_uploading)
+            {
+                <div class="mt-3">
+                    <div class="progress">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated w-100"></div>
+                    </div>
+                    <small class="text-muted">Subiendo imagen...</small>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Gallery grid -->
+    @if (_images is null || _images.Count == 0)
+    {
+        <div class="text-center text-muted py-5">
+            <div style="font-size:3rem;">🖼️</div>
+            <p>No hay imágenes en la galería todavía.</p>
+        </div>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var img in _images)
+            {
+                <div class="col-sm-6 col-md-4 col-lg-3">
+                    <div class="card border-0 shadow-sm h-100 @(img.Activo ? "" : "opacity-50")">
+                        <div style="height:160px; overflow:hidden; background:#f0f0f0;">
+                            <img src="@($"{_apiBase}{img.UrlImagen}")" alt="@img.Titulo"
+                                 style="width:100%;height:100%;object-fit:cover;"
+                                 onerror="this.style.background='#dde'; this.style.opacity='.4';" />
+                        </div>
+                        <div class="card-body p-2">
+                            <p class="small fw-semibold mb-1 text-truncate" title="@img.Titulo">@img.Titulo</p>
+                            <p class="small text-muted mb-2">Orden: @img.Orden</p>
+                            <div class="d-flex gap-1">
+                                <button class="btn btn-xs btn-sm @(img.Activo ? "btn-warning" : "btn-success") flex-fill"
+                                        @onclick="() => ToggleAsync(img)">
+                                    @(img.Activo ? "Ocultar" : "Mostrar")
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger"
+                                        @onclick="() => DeleteImageAsync(img.Id)">🗑</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    bool _ready;
+    bool _uploading;
+    bool _isError;
+    string? _statusMsg;
+    string _titulo = "";
+    string? _descripcion;
+    int _orden;
+    string _apiBase = "";
+    List<MarketingFloy.Web.Services.GalleryImageDto>? _images;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var token = await JS.InvokeAsync<string?>("localStorage.getItem", "admin_token");
+        if (string.IsNullOrEmpty(token)) { Nav.NavigateTo("/admin/login"); return; }
+
+        var username = await JS.InvokeAsync<string?>("localStorage.getItem", "admin_username");
+        TokenService.SetToken(token, username ?? "admin");
+
+        // Obtener URL base de la API para mostrar las imágenes
+        _apiBase = await JS.InvokeAsync<string>("eval",
+            "document.querySelector('base')?.href?.replace(/\\/$/, '') || window.location.origin") ?? "";
+
+        await LoadGalleryAsync();
+        _ready = true;
+        StateHasChanged();
+    }
+
+    async Task LoadGalleryAsync()
+    {
+        _images = await AdminApi.GetAllGalleryImagesAsync();
+        StateHasChanged();
+    }
+
+    async Task HandleFileAsync(InputFileChangeEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_titulo))
+        {
+            ShowStatus("Escribe un título antes de subir la imagen.", true);
+            return;
+        }
+
+        _uploading = true;
+        _statusMsg = null;
+        StateHasChanged();
+
+        try
+        {
+            var file = e.File;
+            await using var stream = file.OpenReadStream(maxAllowedSize: 10_000_000);
+            var ok = await AdminApi.UploadGalleryImageAsync(
+                stream, file.Name, _titulo, _descripcion, _orden);
+
+            if (ok)
+            {
+                ShowStatus("✅ Imagen subida correctamente.", false);
+                _titulo = "";
+                _descripcion = null;
+                _orden = 0;
+                await LoadGalleryAsync();
+            }
+            else
+            {
+                ShowStatus("❌ Error al subir la imagen.", true);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowStatus($"❌ {ex.Message}", true);
+        }
+        finally
+        {
+            _uploading = false;
+            StateHasChanged();
+        }
+    }
+
+    async Task ToggleAsync(MarketingFloy.Web.Services.GalleryImageDto img)
+    {
+        await AdminApi.ToggleGalleryImageAsync(img);
+        await LoadGalleryAsync();
+    }
+
+    async Task DeleteImageAsync(int id)
+    {
+        await AdminApi.DeleteGalleryImageAsync(id);
+        ShowStatus("Imagen eliminada.", false);
+        await LoadGalleryAsync();
+    }
+
+    void ShowStatus(string msg, bool error)
+    {
+        _statusMsg = msg;
+        _isError = error;
+        StateHasChanged();
+    }
+}

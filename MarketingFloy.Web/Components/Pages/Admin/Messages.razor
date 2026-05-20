@@ -1,0 +1,113 @@
+@page "/admin/messages"
+@rendermode InteractiveServer
+@layout MarketingFloy.Web.Components.Layout.AdminLayout
+@inject MarketingFloy.Web.Services.AdminApiClient AdminApi
+@inject MarketingFloy.Web.Services.TokenService TokenService
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<PageTitle>Mensajes – Admin</PageTitle>
+
+@if (!_ready)
+{
+    <div class="d-flex justify-content-center align-items-center" style="height:60vh;">
+        <div class="spinner-border text-primary" role="status"></div>
+    </div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h4 class="fw-bold mb-0">✉️ Mensajes de Contacto</h4>
+        <button class="btn btn-sm btn-outline-secondary" @onclick="LoadMessagesAsync">↻ Actualizar</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_msg))
+    {
+        <div class="alert alert-info py-2 small">@_msg</div>
+    }
+
+    @if (_messages is null || _messages.Count == 0)
+    {
+        <div class="text-center text-muted py-5">
+            <div style="font-size:3rem;">📭</div>
+            <p>No hay mensajes todavía.</p>
+        </div>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var m in _messages)
+            {
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm @(m.Leido ? "opacity-75" : "border-start border-primary border-3")">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div>
+                                    <span class="fw-bold">@m.Nombre</span>
+                                    <span class="text-muted ms-2 small">@m.Email</span>
+                                    @if (!m.Leido)
+                                    {
+                                        <span class="badge bg-primary ms-2 small">Nuevo</span>
+                                    }
+                                </div>
+                                <div class="d-flex gap-2 align-items-center">
+                                    <small class="text-muted">
+                                        @m.FechaCreacion.ToLocalTime().ToString("dd/MM/yy HH:mm")
+                                    </small>
+                                    @if (!m.Leido)
+                                    {
+                                        <button class="btn btn-sm btn-outline-success"
+                                                @onclick="() => MarkReadAsync(m.Id)">✓ Leído</button>
+                                    }
+                                    <button class="btn btn-sm btn-outline-danger"
+                                            @onclick="() => DeleteAsync(m.Id)">🗑</button>
+                                </div>
+                            </div>
+                            <p class="mb-0 small text-muted" style="white-space:pre-wrap;">@m.Mensaje</p>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    bool _ready;
+    List<MarketingFloy.Web.Services.ContactMessageDto>? _messages;
+    string? _msg;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var token = await JS.InvokeAsync<string?>("localStorage.getItem", "admin_token");
+        if (string.IsNullOrEmpty(token)) { Nav.NavigateTo("/admin/login"); return; }
+
+        var username = await JS.InvokeAsync<string?>("localStorage.getItem", "admin_username");
+        TokenService.SetToken(token, username ?? "admin");
+
+        await LoadMessagesAsync();
+        _ready = true;
+        StateHasChanged();
+    }
+
+    async Task LoadMessagesAsync()
+    {
+        _messages = await AdminApi.GetMessagesAsync();
+        StateHasChanged();
+    }
+
+    async Task MarkReadAsync(int id)
+    {
+        await AdminApi.MarkMessageReadAsync(id);
+        await LoadMessagesAsync();
+    }
+
+    async Task DeleteAsync(int id)
+    {
+        await AdminApi.DeleteMessageAsync(id);
+        _msg = "Mensaje eliminado.";
+        await LoadMessagesAsync();
+    }
+}

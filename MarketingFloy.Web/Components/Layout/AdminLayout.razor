@@ -1,0 +1,53 @@
+@inherits LayoutComponentBase
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject MarketingFloy.Web.Services.TokenService TokenService
+
+<div class="d-flex" style="min-height:100vh;">
+    <!-- Sidebar -->
+    <nav class="d-flex flex-column p-3 text-white bg-dark" style="width:220px; min-height:100vh;">
+        <div class="mb-4 text-center">
+            <div style="font-size:1.1rem; font-weight:700;">MarketingFloy</div>
+            <small class="text-white-50">Panel Admin</small>
+        </div>
+        <ul class="nav nav-pills flex-column mb-auto">
+            <li class="nav-item mb-1">
+                <NavLink class="nav-link text-white" href="/admin" Match="NavLinkMatch.All"
+                         ActiveClass="active bg-primary">
+                    📊 Dashboard
+                </NavLink>
+            </li>
+            <li class="nav-item mb-1">
+                <NavLink class="nav-link text-white" href="/admin/messages" ActiveClass="active bg-primary">
+                    ✉️ Mensajes
+                </NavLink>
+            </li>
+            <li class="nav-item mb-1">
+                <NavLink class="nav-link text-white" href="/admin/gallery" ActiveClass="active bg-primary">
+                    🖼️ Galería
+                </NavLink>
+            </li>
+        </ul>
+        <div class="mt-auto pt-3 border-top border-secondary">
+            <small class="text-white-50 d-block mb-2">@TokenService.Username</small>
+            <button class="btn btn-sm btn-outline-danger w-100" @onclick="LogoutAsync">
+                🚪 Cerrar sesión
+            </button>
+        </div>
+    </nav>
+
+    <!-- Content -->
+    <main class="flex-grow-1 p-4 bg-light">
+        @Body
+    </main>
+</div>
+
+@code {
+    async Task LogoutAsync()
+    {
+        await JS.InvokeVoidAsync("localStorage.removeItem", "admin_token");
+        await JS.InvokeVoidAsync("localStorage.removeItem", "admin_username");
+        TokenService.Clear();
+        Nav.NavigateTo("/admin/login");
+    }
+}

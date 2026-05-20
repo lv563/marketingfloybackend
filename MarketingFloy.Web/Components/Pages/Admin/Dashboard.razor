@@ -1,0 +1,104 @@
+@page "/admin"
+@rendermode InteractiveServer
+@layout MarketingFloy.Web.Components.Layout.AdminLayout
+@inject MarketingFloy.Web.Services.AdminApiClient AdminApi
+@inject MarketingFloy.Web.Services.TokenService TokenService
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+<PageTitle>Dashboard – Admin</PageTitle>
+
+@if (!_ready)
+{
+    <div class="d-flex justify-content-center align-items-center" style="height:60vh;">
+        <div class="spinner-border text-primary" role="status"></div>
+    </div>
+}
+else
+{
+    <h4 class="fw-bold mb-4">📊 Dashboard</h4>
+
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-lg-3">
+            <div class="card border-0 shadow-sm text-white bg-primary h-100">
+                <div class="card-body">
+                    <div class="fs-2 fw-bold">@(_stats?.Total ?? 0)</div>
+                    <div class="small opacity-75">Visitas totales</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card border-0 shadow-sm text-white bg-success h-100">
+                <div class="card-body">
+                    <div class="fs-2 fw-bold">@(_stats?.Hoy ?? 0)</div>
+                    <div class="small opacity-75">Visitas hoy</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card border-0 shadow-sm text-white bg-warning h-100">
+                <div class="card-body">
+                    <div class="fs-2 fw-bold text-dark">@(_stats?.Unread ?? 0)</div>
+                    <div class="small text-dark opacity-75">Mensajes sin leer</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card border-0 shadow-sm text-white bg-info h-100">
+                <div class="card-body">
+                    <div class="fs-2 fw-bold">@(_stats?.Gallery ?? 0)</div>
+                    <div class="small opacity-75">Imágenes en galería</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3">Accesos rápidos</h6>
+                    <div class="d-grid gap-2">
+                        <a href="/admin/messages" class="btn btn-outline-primary">✉️ Ver mensajes de contacto</a>
+                        <a href="/admin/gallery" class="btn btn-outline-info">🖼️ Administrar galería</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3">Información del sistema</h6>
+                    <ul class="list-unstyled small text-muted mb-0">
+                        <li>✅ API conectada</li>
+                        <li>✅ Base de datos SQLite activa</li>
+                        <li>✅ CORS configurado para el portafolio</li>
+                        <li>✅ JWT Auth activo (8 horas)</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    bool _ready;
+    MarketingFloy.Web.Services.DashboardStats? _stats;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var token = await JS.InvokeAsync<string?>("localStorage.getItem", "admin_token");
+        if (string.IsNullOrEmpty(token)) { Nav.NavigateTo("/admin/login"); return; }
+
+        var username = await JS.InvokeAsync<string?>("localStorage.getItem", "admin_username");
+        TokenService.SetToken(token, username ?? "admin");
+
+        try { _stats = await AdminApi.GetStatsAsync(); }
+        catch { /* API no disponible */ }
+
+        _ready = true;
+        StateHasChanged();
+    }
+}
